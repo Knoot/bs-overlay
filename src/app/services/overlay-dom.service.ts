@@ -192,6 +192,11 @@ export class OverlayDomService {
     this.refreshRankProfile(this.configService.getConfig());
   }
 
+  setBLStatus(lang: Lang, messageKey: string): void {
+    this.blStatusText = this.configService.getText(lang, messageKey);
+    this.refreshRankProfile(this.configService.getConfig());
+  }
+
   renderBLPlayer(player: PlayerCandidate, details: BeatleaderPlayerOverlayDetails, config: OverlayConfig): void {
     this.blPlayer = player;
     this.blDetails = this.mergeBeatleaderDetails(details, this.blDetails);
@@ -218,6 +223,11 @@ export class OverlayDomService {
 
   resetSSDisplay(lang: Lang, messageKey: string = 'loading'): void {
     this.ssPlayer = null;
+    this.ssStatusText = this.configService.getText(lang, messageKey);
+    this.refreshRankProfile(this.configService.getConfig());
+  }
+
+  setSSStatus(lang: Lang, messageKey: string): void {
     this.ssStatusText = this.configService.getText(lang, messageKey);
     this.refreshRankProfile(this.configService.getConfig());
   }

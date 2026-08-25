@@ -718,7 +718,11 @@ export class OverlayFacadeService {
       this.debug.show('BL Profile Loaded Successfully!', this.config.showDebugUI);
     } catch (error) {
       const message = this.describeError(error);
-      this.dom.resetBLDisplay(this.config.lang, message === 'Player not found' ? 'profileNotFound' : 'profileLoadError');
+      if (message === 'Player not found') {
+        this.dom.resetBLDisplay(this.config.lang, 'profileNotFound');
+      } else {
+        this.dom.setBLStatus(this.config.lang, 'profileLoadError');
+      }
       this.debug.show(`BL Error: ${message}`, this.config.showDebugUI);
     } finally {
       this.isFetchingBL = false;
@@ -812,7 +816,11 @@ export class OverlayFacadeService {
       this.debug.show('SS Profile Loaded Successfully!', this.config.showDebugUI);
     } catch (error) {
       const message = this.describeError(error);
-      this.dom.resetSSDisplay(this.config.lang, message === 'Player not found' ? 'profileNotFound' : 'profileLoadError');
+      if (message === 'Player not found') {
+        this.dom.resetSSDisplay(this.config.lang, 'profileNotFound');
+      } else {
+        this.dom.setSSStatus(this.config.lang, 'profileLoadError');
+      }
       this.debug.show(`SS Error: ${message}`, this.config.showDebugUI);
     } finally {
       this.isFetchingSS = false;
