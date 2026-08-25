@@ -1,15 +1,15 @@
 @use '../../../styles/mixins' as *;
 
 $minimal-theme: (
-  neon-cyan: #4db6ff,
+  neon-cyan: #ffffff,
   neon-magenta: #9c5cff,
-  neon-lime: #9dff8f,
+  neon-lime: #ffffff,
   neon-red: #aeb4dc,
   neon-gold: #ffca32,
   bg-glass: rgba(5, 6, 10, 0.2),
   panel-border: rgba(255, 255, 255, 0.04),
   border-glow: none,
-  title-gradient: linear-gradient(90deg, #c9d0ff, #7d85bd),
+  title-gradient: linear-gradient(90deg, #c9d0ff, #f0f0f0),
   title-glow: rgba(130, 150, 255, 0.25),
   progress-gradient: linear-gradient(90deg, #8d55ff, #5ec6ff),
   hp-gradient: linear-gradient(90deg, #5ec6ff, #8d55ff),
@@ -228,7 +228,7 @@ $minimal-theme: (
   .minimal-bsr-line {
     position: absolute;
     z-index: 3;
-    bottom: -22px;
+    bottom: -19px;
     left: 50%;
     display: flex;
     gap: 12px;
@@ -296,5 +296,44 @@ $minimal-theme: (
     padding: 14px 18px;
     border-radius: 4px;
     background: linear-gradient(90deg, rgba(7, 8, 14, 0.86), rgba(14, 12, 22, 0.74));
+  }
+
+  app-profile-ranks {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .rank-stat-row {
+    white-space: nowrap;
+  }
+  .rank-stat-row span {
+    flex-shrink: 0;
+  }
+
+  #rank-wrapper {
+    display: flex;
+  }
+
+  #menu-overlay {
+    flex-direction: row;
+  }
+
+  #profile-wrapper {
+    display: flex;
+    flex-direction: column;
+  }
+
+  #profile-next-wrapper {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  
+  #profile-next-wrapper .bl-next-line {
+    width: unset;
+  }
+
+  .rank-service-value span {
+    text-shadow: none;
   }
 }

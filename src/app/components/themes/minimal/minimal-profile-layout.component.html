@@ -7,21 +7,22 @@
   [style.bottom]="ui().menuBottom"
   [style.transform]="ui().menuTransform"
   [style.transform-origin]="ui().menuTransformOrigin"
+  [style.display]="profile().visible ? 'flex' : 'none'"
 >
-  <div
-    id="rank-wrapper"
-    [style.display]="profile().visible ? 'flex' : 'none'"
-    [style.flex-direction]="ui().rankWrapperFlexDirection"
-  >
-    <app-profile-avatar></app-profile-avatar>
-    <div
-      id="rank-info"
-      [style.align-items]="ui().rankInfoAlignItems"
-      [style.text-align]="ui().rankInfoTextAlign"
-    >
-      <app-profile-name></app-profile-name>
-      <app-profile-ranks></app-profile-ranks>
-      <app-profile-next-ranks></app-profile-next-ranks>
-    </div>
+  <div id="rank-wrapper">
+    <app-profile-ranks></app-profile-ranks>
   </div>
+  <div id="profile-wrapper">
+    <app-profile-name></app-profile-name>
+    <app-profile-avatar></app-profile-avatar>
+  </div>
+  <!-- <div
+    id="rank-info"
+    [style.align-items]="ui().rankInfoAlignItems"
+    [style.text-align]="ui().rankInfoTextAlign"
+  > -->
+  <div id="profile-next-wrapper">
+    <app-profile-next-ranks></app-profile-next-ranks>
+  </div>
+  <!-- </div> -->
 </div>
