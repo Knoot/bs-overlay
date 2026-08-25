@@ -27,11 +27,30 @@
     transform: translate(-50%, -50%) scale(1);
   }
 
-  h2 {
-    margin: 0;
-    color: var(--neon-cyan);
-    text-align: center;
-    font-size: 18px;
+  &.positioned {
+    transform: scale(0.9);
+  }
+
+  &.show.positioned {
+    transform: scale(1);
+  }
+
+  &.dragging {
+    transition: none;
+    user-select: none;
+  }
+
+  .settings-modal-header {
+    cursor: move;
+    touch-action: none;
+    user-select: none;
+
+    h2 {
+      margin: 0;
+      color: var(--neon-cyan);
+      text-align: center;
+      font-size: 18px;
+    }
   }
 
   &:has(#inp-show-bl:checked):has(#inp-show-ss:checked) {

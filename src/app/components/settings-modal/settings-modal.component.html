@@ -1,5 +1,14 @@
-<div id="settings-modal" [class.show]="visible">
-  <h2>{{ t('sysSetup') }}</h2>
+<div
+  id="settings-modal"
+  [class.show]="visible"
+  [class.positioned]="modalPosition !== null"
+  [class.dragging]="isDragging"
+  [style.left.px]="modalPosition?.left"
+  [style.top.px]="modalPosition?.top"
+>
+  <div class="settings-modal-header" (pointerdown)="startDrag($event)">
+    <h2>{{ t('sysSetup') }}</h2>
+  </div>
 
   <div class="settings-tabs">
     <button type="button" class="settings-tab" [class.active]="activeSettingsTab === 'general'" (click)="setSettingsTab('general')">{{ t('tabGeneral') }}</button>
