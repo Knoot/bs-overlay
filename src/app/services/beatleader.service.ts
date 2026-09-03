@@ -12,27 +12,22 @@ import {
   BeatsaverMapByHashResponse,
   PlayerCandidate
 } from '../models/overlay.models';
+import { LocalApiProxyUnavailableError } from './api-proxy-errors';
 
 @Injectable({ providedIn: 'root' })
 export class BeatleaderService {
   private currentProxyIdx = 0;
   private proxyPrefixes: string[] = [];
+  private localApiProxy = false;
 
-  setCustomProxy(proxyPrefix: string): void {
+  setCustomProxy(proxyPrefix: string, options?: { localApiProxy?: boolean }): void {
     this.proxyPrefixes = this.parseProxyPrefixes(proxyPrefix);
+    this.localApiProxy = options?.localApiProxy === true;
     this.currentProxyIdx = 0;
   }
 
   async fetchBsr(hash: string): Promise<BeatsaverMapByHashResponse> {
-    const response = await fetch(`https://api.beatsaver.com/maps/hash/${hash}`, {
-      mode: 'cors',
-      referrerPolicy: 'no-referrer'
-    });
-    if (!response.ok) {
-      throw new Error('Not found');
-    }
-
-    return (await response.json()) as BeatsaverMapByHashResponse;
+    return (await this.fetchJSONWithProxyFallback(`https://api.beatsaver.com/maps/hash/${hash}`)) as BeatsaverMapByHashResponse;
   }
 
   async fetchMapRatings(hash: string, difficulty: string, mode: string): Promise<BeatleaderMapRatings | null> {
@@ -52,7 +47,10 @@ export class BeatleaderService {
           if (ratings) {
             return ratings;
           }
-        } catch {
+        } catch (error) {
+          if (error instanceof LocalApiProxyUnavailableError) {
+            throw error;
+          }
           continue;
         }
       }
@@ -90,7 +88,10 @@ export class BeatleaderService {
       try {
         const json = await this.fetchJSONWithProxyFallback(`https://api.beatleader.com/player/${resolvedBlId}?stats=true`);
         player = this.extractSinglePlayerResponse(json);
-      } catch {
+      } catch (error) {
+        if (error instanceof LocalApiProxyUnavailableError) {
+          throw error;
+        }
         player = null;
       }
     }
@@ -251,7 +252,10 @@ export class BeatleaderService {
         region: this.toNextPlayerState(rankings.country, player),
         friends: this.emptyNextPlayerState()
       };
-    } catch {
+    } catch (error) {
+      if (error instanceof LocalApiProxyUnavailableError) {
+        throw error;
+      }
       return {
         global: requestOptions.includeGlobal ? this.failedNextPlayerState() : this.emptyNextPlayerState(),
         region: requestOptions.includeRegion ? this.failedNextPlayerState() : this.emptyNextPlayerState(),
@@ -383,6 +387,9 @@ export class BeatleaderService {
         }
         return json;
       } catch (error) {
+        if (this.isLocalApiProxyUnavailable(proxy, error)) {
+          throw new LocalApiProxyUnavailableError(error);
+        }
         lastError = error;
         if (offset < attempts.length - 1) {
           await new Promise((resolve) => window.setTimeout(resolve, 1200));
@@ -395,6 +402,10 @@ export class BeatleaderService {
 
   private getProxyPool(): string[] {
     return this.proxyPrefixes;
+  }
+
+  private isLocalApiProxyUnavailable(proxy: string, error: unknown): boolean {
+    return this.localApiProxy && Boolean(proxy) && error instanceof TypeError;
   }
 
   private parseProxyPrefixes(value: string): string[] {

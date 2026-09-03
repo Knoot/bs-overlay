@@ -13,12 +13,16 @@ export const DEFAULT_PROXY_PREFIXES = [
 ];
 
 export const DEFAULT_PROXY_CONFIG = DEFAULT_PROXY_PREFIXES.join(', ');
+export const DEFAULT_LOCAL_API_PROXY_PORT = 29470;
+export const LOCAL_API_PROXY_PATH = '/BSOverlayProxy/v1/proxy?url=';
 
 export const DEFAULT_CONFIG: OverlayConfig = {
   lang: 'ru',
   theme: 'cyberpunk',
   gameDataSource: 'bs-plus',
   customProxy: DEFAULT_PROXY_CONFIG,
+  useLocalApiProxy: false,
+  localApiProxyPort: DEFAULT_LOCAL_API_PROXY_PORT,
   layout: 'top-left',
   scale: 1,
   profileScale: 1.5,
@@ -63,8 +67,10 @@ export const I18N: Record<Lang, Record<string, string>> = {
     langLabel: 'Language / Язык',
     themeLabel: 'Theme',
     customProxyLabel: 'Proxy Prefixes',
+    localApiProxyLabel: 'Use local API proxy',
+    localApiProxyPortLabel: 'Local proxy port',
     restoreProxyBtn: 'RESTORE',
-    proxyHelp: 'Use commas to separate multiple proxy prefixes.',
+    proxyHelp: 'Use commas to separate multiple proxy prefixes. When BSOverlayProxy proxy is enabled, this list is ignored.',
     proxyTooltip: 'Proxy prefixes are used to fetch BeatLeader, ScoreSaber, and BeatSaver data when the browser blocks direct cross-origin requests. Leave this field empty to use direct requests only.',
     tabGeneral: 'General',
     tabBeatLeader: 'BL/SS',
@@ -122,8 +128,10 @@ export const I18N: Record<Lang, Record<string, string>> = {
     langLabel: 'Язык / Language',
     themeLabel: 'Тема',
     customProxyLabel: 'Proxy Prefixes',
+    localApiProxyLabel: 'Использовать BSOverlayProxy',
+    localApiProxyPortLabel: 'Порт локального прокси',
     restoreProxyBtn: 'ВОССТАНОВИТЬ',
-    proxyHelp: 'Адреса прокси указываются через запятую.',
+    proxyHelp: 'Адреса прокси указываются через запятую. Если включен прокси BSOverlayProxy, этот список игнорируется.',
     proxyTooltip: 'Прокси нужны для загрузки данных BeatLeader, ScoreSaber и BeatSaver, если браузер блокирует прямые cross-origin запросы. Оставьте поле пустым, чтобы использовать только прямые запросы.',
     tabGeneral: 'Основные',
     tabBeatLeader: 'BL/SS',

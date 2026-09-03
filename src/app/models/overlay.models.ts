@@ -19,6 +19,8 @@ export interface OverlayConfig {
   theme: Theme;
   gameDataSource: GameDataSource;
   customProxy: string;
+  useLocalApiProxy: boolean;
+  localApiProxyPort: number;
   layout: Layout;
   scale: number;
   profileScale: number;

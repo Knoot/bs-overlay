@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { DEFAULT_CONFIG, I18N, STORAGE_KEY } from '../constants/overlay.constants';
+import { DEFAULT_CONFIG, DEFAULT_LOCAL_API_PROXY_PORT, I18N, STORAGE_KEY } from '../constants/overlay.constants';
 import { BeatleaderProfileRefreshStrategy, GameDataSource, Lang, Layout, OverlayConfig, Theme } from '../models/overlay.models';
 
 @Injectable({ providedIn: 'root' })
@@ -33,6 +33,7 @@ export class OverlayConfigService {
       : DEFAULT_CONFIG.blProfileRefreshStrategy;
     this.config.blProfileRefreshMinutes = this.normalizeProfileRefreshMinutes(this.config.blProfileRefreshMinutes);
     this.config.ssProfileRefreshMinutes = this.normalizeProfileRefreshMinutes(this.config.ssProfileRefreshMinutes);
+    this.config.localApiProxyPort = this.normalizeLocalApiProxyPort(this.config.localApiProxyPort);
     return this.getConfig();
   }
 
@@ -107,6 +108,11 @@ export class OverlayConfigService {
     return [5, 10, 15, 30].includes(parsed) ? parsed : 10;
   }
 
+  normalizeLocalApiProxyPort(value: unknown): number {
+    const parsed = typeof value === 'number' ? value : Number.parseInt(String(value), 10);
+    return Number.isInteger(parsed) && parsed >= 1 && parsed <= 65535 ? parsed : DEFAULT_LOCAL_API_PROXY_PORT;
+  }
+
   syncQueryParams(config: OverlayConfig): void {
     const params = new URLSearchParams();
 
@@ -114,6 +120,8 @@ export class OverlayConfigService {
     params.set('theme', config.theme);
     params.set('gameDataSource', config.gameDataSource);
     params.set('customProxy', config.customProxy);
+    params.set('useLocalApiProxy', String(config.useLocalApiProxy));
+    params.set('localApiProxyPort', String(this.normalizeLocalApiProxyPort(config.localApiProxyPort)));
     params.set('layout', config.layout);
     params.set('scale', String(this.clampScale(config.scale)));
     params.set('profileScale', String(this.clampScale(config.profileScale)));
@@ -165,6 +173,7 @@ export class OverlayConfigService {
     const theme = params.get('theme');
     const gameDataSource = params.get('gameDataSource');
     const customProxy = params.get('customProxy');
+    const localApiProxyPort = params.get('localApiProxyPort');
     const layout = params.get('layout');
     const scale = params.get('scale');
     const profileScale = params.get('profileScale');
@@ -190,6 +199,10 @@ export class OverlayConfigService {
 
     if (customProxy !== null) {
       partial.customProxy = customProxy.trim();
+    }
+
+    if (localApiProxyPort !== null) {
+      partial.localApiProxyPort = this.normalizeLocalApiProxyPort(localApiProxyPort);
     }
 
     if (layout && this.isLayout(layout)) {
@@ -239,6 +252,7 @@ export class OverlayConfigService {
     }
 
     this.assignBooleanParam(params, partial, 'showBL');
+    this.assignBooleanParam(params, partial, 'useLocalApiProxy');
     this.assignBooleanParam(params, partial, 'showSS');
     this.assignBooleanParam(params, partial, 'showBLNextGlobal');
     this.assignBooleanParam(params, partial, 'showBLNextRegion');
@@ -269,6 +283,7 @@ export class OverlayConfigService {
     target: Partial<OverlayConfig>,
     key:
       | 'showBL'
+      | 'useLocalApiProxy'
       | 'showSS'
       | 'showBLNextGlobal'
       | 'showBLNextRegion'

@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { PLACEHOLDER_COVER } from '../constants/overlay.constants';
+import { LOCAL_API_PROXY_PATH, PLACEHOLDER_COVER } from '../constants/overlay.constants';
 import {
   BeatleaderMapRatings,
   BeatleaderPlayerOverlayDetails,
@@ -13,6 +13,7 @@ import {
   WsPayload
 } from '../models/overlay.models';
 import { BeatleaderService } from './beatleader.service';
+import { LocalApiProxyUnavailableError } from './api-proxy-errors';
 import { DataPullerSocketService } from './data-puller-socket.service';
 import { OverlayConfigService } from './overlay-config.service';
 import { OverlayDebugService } from './overlay-debug.service';
@@ -27,6 +28,7 @@ export class OverlayFacadeService {
   private static readonly BEATLEADER_SCORES_SOCKET_URL = 'wss://sockets.api.beatleader.com/scores';
   private static readonly BEATLEADER_SCORES_RECONNECT_MS = 15000;
   private static readonly BEATLEADER_QUEUED_REFRESH_DELAY_MS = 5000;
+  private static readonly LOCAL_API_PROXY_RETRY_MS = 5000;
   private static readonly MINUTE_MS = 60000;
   private config!: OverlayConfig;
   private isGamePlaying = false;
@@ -51,6 +53,7 @@ export class OverlayFacadeService {
   private scoresaberProfileRefreshInterval: number | null = null;
   private ppPredictorSocket: WebSocket | null = null;
   private ppPredictorReconnectTimeout: number | null = null;
+  private readonly localApiProxyRetryTimeouts = new Map<string, number>();
   private readonly mapRatingsCache = new Map<string, BeatleaderMapRatings | null>();
   private readonly ssStarsCache = new Map<string, number | null>();
   private readonly keydownHandler = (event: KeyboardEvent) => {
@@ -75,8 +78,7 @@ export class OverlayFacadeService {
     this.dom.setupInitialView();
     this.config = this.configService.loadConfig();
     this.state.setSettingsConfig(this.config);
-    this.beatleader.setCustomProxy(this.config.customProxy);
-    this.scoresaber.setCustomProxy(this.config.customProxy);
+    this.applyApiProxySettings();
     this.dom.applyTheme(this.config);
     this.dom.applyLanguage(this.config);
     this.dom.applyModules(this.config);
@@ -109,6 +111,7 @@ export class OverlayFacadeService {
     this.disconnectBeatleaderScoresSocket();
     this.stopBeatleaderProfileRefreshInterval();
     this.stopScoresaberProfileRefreshInterval();
+    this.clearLocalApiProxyRetries();
     this.disconnectPpPredictor();
     this.dom.cancelPendingLayout();
   }
@@ -117,7 +120,10 @@ export class OverlayFacadeService {
     const previousConfig = this.config;
     this.config = this.normalizeSettingsConfig(nextConfig, previousConfig);
     const gameDataSourceChanged = this.config.gameDataSource !== previousConfig.gameDataSource;
-    const proxyChanged = this.config.customProxy !== previousConfig.customProxy;
+    const proxyChanged =
+      this.config.customProxy !== previousConfig.customProxy ||
+      this.config.useLocalApiProxy !== previousConfig.useLocalApiProxy ||
+      this.config.localApiProxyPort !== previousConfig.localApiProxyPort;
     const beatLeaderProfileChanged =
       this.config.blId !== previousConfig.blId || this.config.showBL !== previousConfig.showBL || proxyChanged;
     const beatLeaderNextRanksMissing =
@@ -132,6 +138,8 @@ export class OverlayFacadeService {
       scoreSaberProfileChanged || this.config.ssProfileRefreshMinutes !== previousConfig.ssProfileRefreshMinutes;
 
     if (beatLeaderProfileChanged) {
+      this.cancelLocalApiProxyRetry('bl-profile');
+      this.cancelLocalApiProxyRetry('bl-next-ranks');
       this.config.resolvedBlId = '';
       this.config.resolvedBlQuery = '';
       this.lastMapRatingsKey = '';
@@ -140,6 +148,7 @@ export class OverlayFacadeService {
     }
 
     if (scoreSaberProfileChanged) {
+      this.cancelLocalApiProxyRetry('ss-profile');
       this.config.resolvedSsId = '';
       this.config.resolvedSsQuery = '';
       this.lastSsStarsKey = '';
@@ -147,12 +156,15 @@ export class OverlayFacadeService {
       this.dom.resetSSStars();
     }
 
+    if (proxyChanged) {
+      this.clearLocalApiProxyRetries();
+    }
+
     this.configService.setConfig(this.config);
     this.configService.persistConfig();
     this.state.setSettingsConfig(this.config);
     this.configService.syncQueryParams(this.config);
-    this.beatleader.setCustomProxy(this.config.customProxy);
-    this.scoresaber.setCustomProxy(this.config.customProxy);
+    this.applyApiProxySettings();
     this.dom.applyTheme(this.config);
     this.dom.applyLanguage(this.config);
     this.dom.applyModules(this.config);
@@ -161,6 +173,7 @@ export class OverlayFacadeService {
     this.dom.applyPanelBackgrounds(this.config);
 
     if (gameDataSourceChanged) {
+      this.clearLocalApiProxyRetries();
       this.connectGameDataSource();
     }
 
@@ -214,6 +227,8 @@ export class OverlayFacadeService {
         : previousConfig.gameDataSource,
       layout: this.configService.isLayout(nextConfig.layout) ? nextConfig.layout : previousConfig.layout,
       customProxy: nextConfig.customProxy.trim(),
+      useLocalApiProxy: nextConfig.useLocalApiProxy === true,
+      localApiProxyPort: this.configService.normalizeLocalApiProxyPort(nextConfig.localApiProxyPort),
       scale: this.configService.clampScale(Number.parseFloat(String(nextConfig.scale))),
       profileScale: this.configService.clampScale(Number.parseFloat(String(nextConfig.profileScale))),
       blId: nextConfig.blId.trim(),
@@ -241,6 +256,7 @@ export class OverlayFacadeService {
     this.currentMapMode = '';
     this.lastMapRatingsKey = '';
     this.lastSsStarsKey = '';
+    this.clearLocalApiProxyMapRetries();
     this.stopProgressLoop();
     this.dom.resetGameOverlay(this.config.lang);
     this.dom.setViewMode('menu', showRankMenu);
@@ -277,6 +293,64 @@ export class OverlayFacadeService {
 
   private getGameDataSourceName(): string {
     return this.config.gameDataSource === 'data-puller' ? 'DataPuller' : 'BS+ Song Overlay';
+  }
+
+  private applyApiProxySettings(): void {
+    const proxyConfig = this.config.useLocalApiProxy ? this.getLocalApiProxyPrefix() : this.config.customProxy;
+    const proxyOptions = { localApiProxy: this.config.useLocalApiProxy };
+    this.beatleader.setCustomProxy(proxyConfig, proxyOptions);
+    this.scoresaber.setCustomProxy(proxyConfig, proxyOptions);
+  }
+
+  private getLocalApiProxyPrefix(): string {
+    const port = this.configService.normalizeLocalApiProxyPort(this.config.localApiProxyPort);
+    return `http://127.0.0.1:${port}${LOCAL_API_PROXY_PATH}`;
+  }
+
+  private scheduleLocalApiProxyRetry(key: string, action: () => void): void {
+    if (!this.config.useLocalApiProxy || this.localApiProxyRetryTimeouts.has(key)) {
+      return;
+    }
+
+    const timeout = window.setTimeout(() => {
+      this.localApiProxyRetryTimeouts.delete(key);
+      if (this.config.useLocalApiProxy) {
+        action();
+      }
+    }, OverlayFacadeService.LOCAL_API_PROXY_RETRY_MS);
+
+    this.localApiProxyRetryTimeouts.set(key, timeout);
+  }
+
+  private cancelLocalApiProxyRetry(key: string): void {
+    const timeout = this.localApiProxyRetryTimeouts.get(key);
+    if (timeout === undefined) {
+      return;
+    }
+
+    window.clearTimeout(timeout);
+    this.localApiProxyRetryTimeouts.delete(key);
+  }
+
+  private clearLocalApiProxyRetries(): void {
+    this.localApiProxyRetryTimeouts.forEach((timeout) => window.clearTimeout(timeout));
+    this.localApiProxyRetryTimeouts.clear();
+  }
+
+  private clearLocalApiProxyMapRetries(): void {
+    for (const key of Array.from(this.localApiProxyRetryTimeouts.keys())) {
+      if (key.startsWith('bsr:') || key.startsWith('bl-map-ratings:') || key.startsWith('ss-stars:')) {
+        this.cancelLocalApiProxyRetry(key);
+      }
+    }
+  }
+
+  private getCurrentMapLookupKey(): string {
+    if (!this.currentMapHash || !this.currentMapDifficulty || !this.currentMapMode) {
+      return '';
+    }
+
+    return `${this.currentMapHash}|${this.currentMapDifficulty}|${this.currentMapMode}`;
   }
 
   private connectPpPredictor(): void {
@@ -641,12 +715,24 @@ export class OverlayFacadeService {
   }
 
   private async fetchBSR(hash: string): Promise<void> {
+    const retryKey = `bsr:${hash}`;
     try {
       this.dom.updateBsrLine('BSR: Loading...', '');
       const data = await this.beatleader.fetchBsr(hash);
+      this.cancelLocalApiProxyRetry(retryKey);
       const dateText = data.uploaded ? new Date(data.uploaded).toLocaleDateString() : '';
       this.dom.updateBsrLine(`BSR: ${data.id ?? 'N/A'}`, dateText);
-    } catch {
+    } catch (error) {
+      if (this.isLocalApiProxyUnavailable(error)) {
+        this.debug.show('BSOverlayProxy unavailable. BSR request skipped.', this.config.showDebugUI);
+        this.scheduleLocalApiProxyRetry(retryKey, () => {
+          if (this.currentMapHash === hash) {
+            void this.fetchBSR(hash);
+          }
+        });
+        return;
+      }
+      this.cancelLocalApiProxyRetry(retryKey);
       this.dom.updateBsrLine('BSR: N/A', '');
     }
   }
@@ -681,6 +767,20 @@ export class OverlayFacadeService {
     void this.fetchBeatleaderNextRanks(reason);
   }
 
+  private requestScoreSaberRefresh(reason: string): void {
+    if (!this.shouldShowScoreSaberMenu()) {
+      this.debug.show(`SS refresh skipped: hidden (${reason})`, this.config.showDebugUI);
+      return;
+    }
+
+    if (this.isFetchingSS) {
+      this.scheduleLocalApiProxyRetry('ss-profile', () => this.requestScoreSaberRefresh(reason));
+      return;
+    }
+
+    void this.fetchSS();
+  }
+
   private async fetchBL(reason = 'manual'): Promise<void> {
     if (!this.shouldShowBeatLeaderMenu()) {
       return;
@@ -700,6 +800,7 @@ export class OverlayFacadeService {
         throw new Error('Player not found');
       }
 
+      this.cancelLocalApiProxyRetry('bl-profile');
       this.config = {
         ...this.config,
         resolvedBlId: result.resolvedBlId,
@@ -719,8 +820,13 @@ export class OverlayFacadeService {
     } catch (error) {
       const message = this.describeError(error);
       if (message === 'Player not found') {
+        this.cancelLocalApiProxyRetry('bl-profile');
         this.dom.resetBLDisplay(this.config.lang, 'profileNotFound');
+      } else if (this.isLocalApiProxyUnavailable(error)) {
+        this.debug.show(`BL local proxy unavailable: ${message}`, this.config.showDebugUI);
+        this.scheduleLocalApiProxyRetry('bl-profile', () => this.requestBeatleaderRefresh('local-proxy-retry'));
       } else {
+        this.cancelLocalApiProxyRetry('bl-profile');
         this.dom.setBLStatus(this.config.lang, 'profileLoadError');
       }
       this.debug.show(`BL Error: ${message}`, this.config.showDebugUI);
@@ -747,11 +853,19 @@ export class OverlayFacadeService {
         includeRegion: this.config.showBLNextRegion,
         includeFriends: false
       });
+      this.cancelLocalApiProxyRetry('bl-next-ranks');
       this.dom.renderBLDetails(details, this.config);
       this.showBeatleaderDetailsDebug(details);
       this.debug.show('BL next ranks loaded successfully', this.config.showDebugUI);
     } catch (error) {
-      this.debug.show(`BL next ranks error: ${this.describeError(error)}`, this.config.showDebugUI);
+      const message = this.describeError(error);
+      if (this.isLocalApiProxyUnavailable(error)) {
+        this.debug.show(`BL next ranks local proxy unavailable: ${message}`, this.config.showDebugUI);
+        this.scheduleLocalApiProxyRetry('bl-next-ranks', () => this.requestBeatleaderNextRanksRefresh('local-proxy-retry'));
+      } else {
+        this.cancelLocalApiProxyRetry('bl-next-ranks');
+        this.debug.show(`BL next ranks error: ${message}`, this.config.showDebugUI);
+      }
     } finally {
       this.isFetchingBL = false;
       this.flushPendingBeatleaderRefresh();
@@ -799,6 +913,7 @@ export class OverlayFacadeService {
         throw new Error('Player not found');
       }
 
+      this.cancelLocalApiProxyRetry('ss-profile');
       this.config = {
         ...this.config,
         resolvedSsId: result.resolvedSsId,
@@ -817,8 +932,13 @@ export class OverlayFacadeService {
     } catch (error) {
       const message = this.describeError(error);
       if (message === 'Player not found') {
+        this.cancelLocalApiProxyRetry('ss-profile');
         this.dom.resetSSDisplay(this.config.lang, 'profileNotFound');
+      } else if (this.isLocalApiProxyUnavailable(error)) {
+        this.debug.show(`SS local proxy unavailable: ${message}`, this.config.showDebugUI);
+        this.scheduleLocalApiProxyRetry('ss-profile', () => this.requestScoreSaberRefresh('local-proxy-retry'));
       } else {
+        this.cancelLocalApiProxyRetry('ss-profile');
         this.dom.setSSStatus(this.config.lang, 'profileLoadError');
       }
       this.debug.show(`SS Error: ${message}`, this.config.showDebugUI);
@@ -905,6 +1025,7 @@ export class OverlayFacadeService {
     this.currentMapMode = '';
     this.lastMapRatingsKey = '';
     this.lastSsStarsKey = '';
+    this.clearLocalApiProxyMapRetries();
     this.dom.resetGameOverlay(this.config.lang);
     this.dom.resetMapRatings();
     this.dom.resetSSStars();
@@ -1117,6 +1238,10 @@ export class OverlayFacadeService {
     return 'Unknown error';
   }
 
+  private isLocalApiProxyUnavailable(error: unknown): boolean {
+    return this.config.useLocalApiProxy && error instanceof LocalApiProxyUnavailableError;
+  }
+
   private async refreshCurrentMapRatings(force: boolean = false): Promise<void> {
     if (!this.config.showMapRatings || !this.config.showCover) {
       return;
@@ -1129,6 +1254,7 @@ export class OverlayFacadeService {
     }
 
     const lookupKey = `${this.currentMapHash}|${this.currentMapDifficulty}|${this.currentMapMode}`;
+    const retryKey = `bl-map-ratings:${lookupKey}`;
     const ratingsState = this.state.mapRatings().blState;
     const hasCachedResult = ratingsState === 'ready' || ratingsState === 'missing';
 
@@ -1146,6 +1272,7 @@ export class OverlayFacadeService {
       }
 
       this.dom.renderMapRatings(cachedRatings, this.config);
+      this.cancelLocalApiProxyRetry(retryKey);
       return;
     }
 
@@ -1155,10 +1282,21 @@ export class OverlayFacadeService {
     let ratings: BeatleaderMapRatings | null;
     try {
       ratings = await this.beatleader.fetchMapRatings(this.currentMapHash, this.currentMapDifficulty, this.currentMapMode);
-    } catch {
+      this.cancelLocalApiProxyRetry(retryKey);
+    } catch (error) {
       if (this.lastMapRatingsKey === lookupKey) {
         this.lastMapRatingsKey = '';
       }
+      if (this.isLocalApiProxyUnavailable(error)) {
+        this.debug.show('BSOverlayProxy unavailable. BL map ratings request skipped.', this.config.showDebugUI);
+        this.scheduleLocalApiProxyRetry(retryKey, () => {
+          if (this.getCurrentMapLookupKey() === lookupKey) {
+            void this.refreshCurrentMapRatings(true);
+          }
+        });
+        return;
+      }
+      this.cancelLocalApiProxyRetry(retryKey);
       this.dom.resetMapRatings();
       return;
     }
@@ -1189,6 +1327,7 @@ export class OverlayFacadeService {
     }
 
     const lookupKey = `${this.currentMapHash}|${this.currentMapDifficulty}|${this.currentMapMode}`;
+    const retryKey = `ss-stars:${lookupKey}`;
     const starsState = this.state.mapRatings().ssState;
     const hasCachedResult = starsState === 'ready' || starsState === 'missing';
 
@@ -1206,6 +1345,7 @@ export class OverlayFacadeService {
       }
 
       this.dom.renderSSStars(cachedStars, this.config);
+      this.cancelLocalApiProxyRetry(retryKey);
       return;
     }
 
@@ -1215,10 +1355,21 @@ export class OverlayFacadeService {
     let stars: number | null;
     try {
       stars = await this.scoresaber.fetchMapStars(this.currentMapHash, this.currentMapDifficulty, this.currentMapMode);
-    } catch {
+      this.cancelLocalApiProxyRetry(retryKey);
+    } catch (error) {
       if (this.lastSsStarsKey === lookupKey) {
         this.lastSsStarsKey = '';
       }
+      if (this.isLocalApiProxyUnavailable(error)) {
+        this.debug.show('BSOverlayProxy unavailable. SS stars request skipped.', this.config.showDebugUI);
+        this.scheduleLocalApiProxyRetry(retryKey, () => {
+          if (this.getCurrentMapLookupKey() === lookupKey) {
+            void this.refreshCurrentScoreSaberStars(true);
+          }
+        });
+        return;
+      }
+      this.cancelLocalApiProxyRetry(retryKey);
       this.dom.resetSSStars();
       return;
     }

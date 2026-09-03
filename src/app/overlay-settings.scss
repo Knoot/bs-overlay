@@ -477,4 +477,13 @@
   line-height: 1.35;
   color: #8ea0b8;
   margin-top: 5px;
+
+  a {
+    color: var(--neon-cyan);
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
 }

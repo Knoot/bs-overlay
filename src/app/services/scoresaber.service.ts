@@ -4,14 +4,17 @@ import {
   ScoresaberFetchResult,
   ScoresaberPlayersSearchResponse
 } from '../models/overlay.models';
+import { LocalApiProxyUnavailableError } from './api-proxy-errors';
 
 @Injectable({ providedIn: 'root' })
 export class ScoresaberService {
   private currentProxyIdx = 0;
   private proxyPrefixes: string[] = [];
+  private localApiProxy = false;
 
-  setCustomProxy(proxyPrefix: string): void {
+  setCustomProxy(proxyPrefix: string, options?: { localApiProxy?: boolean }): void {
     this.proxyPrefixes = this.parseProxyPrefixes(proxyPrefix);
+    this.localApiProxy = options?.localApiProxy === true;
     this.currentProxyIdx = 0;
   }
 
@@ -37,7 +40,10 @@ export class ScoresaberService {
       try {
         const json = await this.fetchJSONWithProxyFallback(`https://scoresaber.com/api/player/${resolvedSsId}/full`);
         player = this.extractSinglePlayerResponse(json);
-      } catch {
+      } catch (error) {
+        if (error instanceof LocalApiProxyUnavailableError) {
+          throw error;
+        }
         player = null;
       }
     }
@@ -89,7 +95,10 @@ export class ScoresaberService {
         `https://scoresaber.com/api/leaderboard/by-hash/${hash}/info?${params.toString()}`
       );
       return this.extractMapStarsResponse(json);
-    } catch {
+    } catch (error) {
+      if (error instanceof LocalApiProxyUnavailableError) {
+        throw error;
+      }
       return null;
     }
   }
@@ -199,6 +208,9 @@ export class ScoresaberService {
         }
         return json;
       } catch (error) {
+        if (this.isLocalApiProxyUnavailable(proxy, error)) {
+          throw new LocalApiProxyUnavailableError(error);
+        }
         lastError = error;
         if (offset < attempts.length - 1) {
           await new Promise((resolve) => window.setTimeout(resolve, 900));
@@ -211,6 +223,10 @@ export class ScoresaberService {
 
   private getProxyPool(): string[] {
     return this.proxyPrefixes;
+  }
+
+  private isLocalApiProxyUnavailable(proxy: string, error: unknown): boolean {
+    return this.localApiProxy && Boolean(proxy) && error instanceof TypeError;
   }
 
   private parseProxyPrefixes(value: string): string[] {
