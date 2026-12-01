@@ -288,6 +288,7 @@ export interface WsPayload {
   _event?: string;
   gameStateChanged?: string;
   mapInfoChanged?: MapInfoPayload;
+  mapCoverChanged?: string;
   scoreEvent?: ScoreEventPayload;
   pauseTime?: number;
   resumeTime?: number;

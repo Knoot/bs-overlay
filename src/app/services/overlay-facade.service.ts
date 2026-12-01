@@ -603,6 +603,10 @@ export class OverlayFacadeService {
         this.handleMapInfo(data.mapInfoChanged);
       }
 
+      if (eventName === 'mapCover' && data.mapCoverChanged) {
+        this.state.patchSong({ coverSrc: this.resolveCoverSource(data.mapCoverChanged) });
+      }
+
       if (eventName === 'score' && data.scoreEvent) {
         this.handleScore(data.scoreEvent);
       }

@@ -45,6 +45,7 @@ export class DataPullerSocketService implements GameDataService {
   private lastInLevel = false;
   private lastPaused = false;
   private lastMapInfoKey = '';
+  private lastCoverImage = '';
 
   connect(callbacks: SocketCallbacks): void {
     this.destroy();
@@ -61,6 +62,7 @@ export class DataPullerSocketService implements GameDataService {
     this.lastInLevel = false;
     this.lastPaused = false;
     this.lastMapInfoKey = '';
+    this.lastCoverImage = '';
   }
 
   private connectEndpoint(endpoint: DataPullerEndpoint, callbacks: SocketCallbacks): void {
@@ -131,11 +133,17 @@ export class DataPullerSocketService implements GameDataService {
     }
 
     const mapInfoKey = this.getMapInfoKey(data);
+    const coverImage = typeof data.CoverImage === 'string' ? data.CoverImage.trim() : '';
     if (inLevel && mapInfoKey && mapInfoKey !== this.lastMapInfoKey) {
-      callbacks.onMessage({ _event: 'mapInfo', mapInfoChanged: this.toMapInfo(data) });
+      callbacks.onMessage({ _event: 'mapInfo', mapInfoChanged: this.toMapInfo(data, coverImage) });
       this.lastMapInfoKey = mapInfoKey;
+      this.lastCoverImage = coverImage;
+    } else if (inLevel && mapInfoKey && coverImage && coverImage !== this.lastCoverImage) {
+      callbacks.onMessage({ _event: 'mapCover', mapCoverChanged: coverImage });
+      this.lastCoverImage = coverImage;
     } else if (!inLevel) {
       this.lastMapInfoKey = '';
+      this.lastCoverImage = '';
     }
 
     if (inLevel && paused && !this.lastPaused) {
@@ -164,7 +172,7 @@ export class DataPullerSocketService implements GameDataService {
     });
   }
 
-  private toMapInfo(data: DataPullerMapData): MapInfoPayload {
+  private toMapInfo(data: DataPullerMapData, coverImage: string): MapInfoPayload {
     const hash = String(data.Hash ?? '').trim();
     const mapper = data.Mapper || (Array.isArray(data.Mappers) ? data.Mappers.join(', ') : '');
 
@@ -176,7 +184,7 @@ export class DataPullerSocketService implements GameDataService {
       difficulty: data.Difficulty || '',
       characteristic: data.MapType || '',
       BPM: this.toNumber(data.BPM),
-      coverRaw: String(data.CoverImage ?? '').trim(),
+      coverRaw: coverImage,
       duration: this.toNumber(data.Duration) * 1000,
       timeMultiplier: this.toNumber(data.ModifiersMultiplier) || 1,
       time: 0,
