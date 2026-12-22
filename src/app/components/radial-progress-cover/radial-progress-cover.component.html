@@ -4,7 +4,7 @@
   [style.--progress-deg]="progressDegrees() + 'deg'"
 >
   <div id="cover-wrapper" class="radial-progress-cover-frame">
-    <img id="cover" [src]="song().coverSrc" alt="Map cover">
+    <img id="cover" [appProxyImage]="song().coverSrc" alt="Map cover">
   </div>
   <div id="time-prog" class="radial-progress-cover-time">{{ timeText() }}</div>
 </div>

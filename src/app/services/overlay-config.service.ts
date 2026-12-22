@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { DEFAULT_CONFIG, DEFAULT_LOCAL_API_PROXY_PORT, I18N, STORAGE_KEY } from '../constants/overlay.constants';
+import { DEFAULT_CONFIG, DEFAULT_LOCAL_API_PROXY_PORT, I18N, LOCAL_API_PROXY_PATH, STORAGE_KEY } from '../constants/overlay.constants';
 import { BeatleaderProfileRefreshStrategy, GameDataSource, Lang, Layout, OverlayConfig, Theme } from '../models/overlay.models';
 
 @Injectable({ providedIn: 'root' })
@@ -23,6 +23,7 @@ export class OverlayConfigService {
     }
 
     this.config = { ...this.config, ...this.readQueryParams() };
+    this.config.proxyImages = this.config.proxyImages === true;
     this.config.gameDataSource = this.isGameDataSource(this.config.gameDataSource)
       ? this.config.gameDataSource
       : DEFAULT_CONFIG.gameDataSource;
@@ -113,6 +114,11 @@ export class OverlayConfigService {
     return Number.isInteger(parsed) && parsed >= 1 && parsed <= 65535 ? parsed : DEFAULT_LOCAL_API_PROXY_PORT;
   }
 
+  getApiProxyPrefixes(config: OverlayConfig): string {
+    const port = this.normalizeLocalApiProxyPort(config.localApiProxyPort);
+    return config.useLocalApiProxy ? `http://127.0.0.1:${port}${LOCAL_API_PROXY_PATH}` : config.customProxy;
+  }
+
   syncQueryParams(config: OverlayConfig): void {
     const params = new URLSearchParams();
 
@@ -122,6 +128,7 @@ export class OverlayConfigService {
     params.set('customProxy', config.customProxy);
     params.set('useLocalApiProxy', String(config.useLocalApiProxy));
     params.set('localApiProxyPort', String(this.normalizeLocalApiProxyPort(config.localApiProxyPort)));
+    params.set('proxyImages', String(config.proxyImages));
     params.set('layout', config.layout);
     params.set('scale', String(this.clampScale(config.scale)));
     params.set('profileScale', String(this.clampScale(config.profileScale)));
@@ -251,6 +258,7 @@ export class OverlayConfigService {
       partial.ssId = ssId.trim();
     }
 
+    this.assignBooleanParam(params, partial, 'proxyImages');
     this.assignBooleanParam(params, partial, 'showBL');
     this.assignBooleanParam(params, partial, 'useLocalApiProxy');
     this.assignBooleanParam(params, partial, 'showSS');
@@ -282,6 +290,7 @@ export class OverlayConfigService {
     params: URLSearchParams,
     target: Partial<OverlayConfig>,
     key:
+      | 'proxyImages'
       | 'showBL'
       | 'useLocalApiProxy'
       | 'showSS'

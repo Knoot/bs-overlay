@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { LOCAL_API_PROXY_PATH, PLACEHOLDER_COVER } from '../constants/overlay.constants';
+import { PLACEHOLDER_COVER } from '../constants/overlay.constants';
 import {
   BeatleaderMapRatings,
   BeatleaderPlayerOverlayDetails,
@@ -229,6 +229,7 @@ export class OverlayFacadeService {
       customProxy: nextConfig.customProxy.trim(),
       useLocalApiProxy: nextConfig.useLocalApiProxy === true,
       localApiProxyPort: this.configService.normalizeLocalApiProxyPort(nextConfig.localApiProxyPort),
+      proxyImages: nextConfig.proxyImages === true,
       scale: this.configService.clampScale(Number.parseFloat(String(nextConfig.scale))),
       profileScale: this.configService.clampScale(Number.parseFloat(String(nextConfig.profileScale))),
       blId: nextConfig.blId.trim(),
@@ -296,15 +297,10 @@ export class OverlayFacadeService {
   }
 
   private applyApiProxySettings(): void {
-    const proxyConfig = this.config.useLocalApiProxy ? this.getLocalApiProxyPrefix() : this.config.customProxy;
+    const proxyConfig = this.configService.getApiProxyPrefixes(this.config);
     const proxyOptions = { localApiProxy: this.config.useLocalApiProxy };
     this.beatleader.setCustomProxy(proxyConfig, proxyOptions);
     this.scoresaber.setCustomProxy(proxyConfig, proxyOptions);
-  }
-
-  private getLocalApiProxyPrefix(): string {
-    const port = this.configService.normalizeLocalApiProxyPort(this.config.localApiProxyPort);
-    return `http://127.0.0.1:${port}${LOCAL_API_PROXY_PATH}`;
   }
 
   private scheduleLocalApiProxyRetry(key: string, action: () => void): void {
@@ -726,6 +722,15 @@ export class OverlayFacadeService {
       this.cancelLocalApiProxyRetry(retryKey);
       const dateText = data.uploaded ? new Date(data.uploaded).toLocaleDateString() : '';
       this.dom.updateBsrLine(`BSR: ${data.id ?? 'N/A'}`, dateText);
+      if (this.config.gameDataSource === 'data-puller' && this.state.ui().playingActive &&
+          this.currentMapHash.toLowerCase() === hash.toLowerCase() && this.state.song().coverSrc === PLACEHOLDER_COVER) {
+        const cover = Array.isArray(data.versions)
+          ? data.versions.find((version) => typeof version?.hash === 'string' && version.hash.toLowerCase() === hash.toLowerCase())?.coverURL
+          : undefined;
+        if (typeof cover === 'string' && /^https:\/\//i.test(cover)) {
+          this.state.patchSong({ coverSrc: cover });
+        }
+      }
     } catch (error) {
       if (this.isLocalApiProxyUnavailable(error)) {
         this.debug.show('BSOverlayProxy unavailable. BSR request skipped.', this.config.showDebugUI);

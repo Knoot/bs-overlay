@@ -4,5 +4,5 @@
   [class.active-glow]="ui().avatarGlow"
   [style.display]="profile().avatarVisible ? 'block' : 'none'"
 >
-  <img id="rank-avatar" [src]="profile().avatarSrc" alt="Rank Avatar">
+  <img id="rank-avatar" [appProxyImage]="profile().avatarSrc" alt="Rank Avatar">
 </div>

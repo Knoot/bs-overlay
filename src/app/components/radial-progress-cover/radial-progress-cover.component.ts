@@ -1,11 +1,12 @@
 import { CommonModule } from '@angular/common';
 import { Component, inject } from '@angular/core';
+import { ProxyImageDirective } from '../../directives/proxy-image.directive';
 import { OverlayStateService } from '../../services/overlay-state.service';
 
 @Component({
   selector: 'app-radial-progress-cover',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, ProxyImageDirective],
   templateUrl: './radial-progress-cover.component.html',
   styles: [':host { display: contents; }']
 })

@@ -156,6 +156,7 @@
         <label class="checkbox-row"><input type="checkbox" id="inp-show-bl" name="showBL" [(ngModel)]="form.showBL"> <span>{{ t('modBl') }}</span></label>
         <label class="checkbox-row"><input type="checkbox" id="inp-show-ss" name="showSS" [(ngModel)]="form.showSS"> <span>{{ t('modSs') }}</span></label>
         <label class="checkbox-row"><input type="checkbox" id="inp-glow-avatar" name="glowAvatar" [(ngModel)]="form.glowAvatar"> <span>{{ t('modGlow') }}</span></label>
+        <label class="checkbox-row" [title]="t('proxyImagesTooltip')"><input type="checkbox" id="inp-proxy-images" name="proxyImages" [(ngModel)]="form.proxyImages"> <span>{{ t('proxyImagesLabel') }}</span></label>
         <label class="checkbox-row"><input type="checkbox" id="inp-bl-bg" name="showBLBg" [(ngModel)]="form.showBLBg"> <span>{{ t('modBlBg') }}</span></label>
       </div>
     </div>

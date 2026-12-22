@@ -21,6 +21,7 @@ export interface OverlayConfig {
   customProxy: string;
   useLocalApiProxy: boolean;
   localApiProxyPort: number;
+  proxyImages: boolean;
   layout: Layout;
   scale: number;
   profileScale: number;
@@ -115,6 +116,7 @@ export interface BeatleaderMiniRankingsResponse {
 export interface BeatsaverMapByHashResponse {
   id?: string;
   uploaded?: string;
+  versions?: Array<{ hash?: string; coverURL?: string }>;
 }
 
 export interface ScoreEventPayload {
